@@ -16,6 +16,8 @@ ferramentas/
   gerar_trafego.py         conversa com um CLP real por Modbus e S7, para o sensor capturar
 testes/
   test_protocolos.py       testes dos decodificadores e das regras
+aula/                      aula do sensor: slides, trechos digitados em sala, código de cada etapa
+aula_ids/                  aula de diagnóstico: linha de base, capturas dos casos, regra nova (R05, R06)
 ```
 
 ## Preparar o PC

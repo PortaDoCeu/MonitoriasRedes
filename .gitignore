@@ -15,10 +15,9 @@ node_modules
 # ---------------------------------------------------------------- material do monitor (fica só no computador)
 # Guias, gabaritos, checklists, roteiros de fala e slides com notas têm as respostas.
 *.pptx
-*_notas.pdf
-*_notas.tex
-guia_monitor.pdf
-gabarito_comandos.md
+*_notas.*
+guia_monitor*
+gabarito_*
 checklist_monitor.md
 mensagem_alunos.md
 **/guia/
@@ -52,3 +51,8 @@ Projeto_Sniffer_IDS/aula/temporarios/
 Projeto_Sniffer_IDS/aula/pasta_aluno/
 Projeto_Sniffer_IDS/aula/pasta_aluno.zip
 Projeto_Sniffer_IDS/aula/slides_sniffer.tex
+
+# Projeto_Sniffer_IDS, aula de diagnóstico: o gerador descreve cada caso (é o gabarito)
+Projeto_Sniffer_IDS/aula_ids/ferramentas/gerar_casos.py
+Projeto_Sniffer_IDS/aula_ids/pasta_aluno/
+Projeto_Sniffer_IDS/aula_ids/pasta_aluno.zip

@@ -32,3 +32,4 @@ Uma ADR aceita não é editada para mudar de ideia. Se a decisão mudar, cria-se
 | [008](ADR-008-alertas-e-estatisticas.md) | Saída: alertas na hora e estatísticas por janela | C e Python | Aceita |
 | [009](ADR-009-versao-de-aula-python.md) | Versão de aula em Python idiomático, 4 arquivos, Scapy | Python | Aceita |
 | [010](ADR-010-fora-de-escopo.md) | Fora de escopo: S7comm-plus, tráfego com TLS, fragmentação IP, IPv6 | C e Python | Aceita |
+| [011](ADR-011-linha-de-base-por-janela.md) | Linha de base por janela: fluxo que sumiu (R05) e fluxo novo (R06) | C e Python | Aceita |

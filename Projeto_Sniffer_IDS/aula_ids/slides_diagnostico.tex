@@ -1,0 +1,926 @@
+% !TEX program = xelatex
+%
+% Slides da aula de diagnóstico (2026.2): linha de base, falhas de comunicação e
+% tráfego fora da política, com o Wireshark e o sensor da aula anterior.
+% Tema: o mesmo de Aula2_CLP_Purdue/slides_aula2.tex (paleta, fundo, título, rodapé),
+% com as caixas da aula do sensor (DIGITE, RODE, EM C, NO ESP32) e uma nova: WIRESHARK.
+% O código das caixas DIGITE vem de trechos/ (\lstinputlisting): mudou o trecho, mudou o slide.
+%
+% Material do ALUNO: nenhum slide traz a resposta de um caso. O gabarito está no
+% guia do monitor (guia_monitor.pdf, fora do repositório).
+%
+%   xelatex slides_diagnostico.tex   (duas vezes, para a numeração n/N)
+
+\documentclass[12pt, aspectratio=169]{beamer}
+
+\usetheme[progressbar=none, numbering=none]{metropolis}
+\usepackage[shorthands=off,brazil]{babel}
+\usepackage[table]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{calc,positioning,arrows.meta}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{listings}
+
+% colortbl novo (2026) com array antigo (2023): o colortbl chama \insert@pcolumn, que só
+% existe no array de 2024 em diante. Sem efeito quando o array já é novo.
+\makeatletter
+\providecommand\insert@pcolumn{\insert@column}
+\makeatother
+
+% ---------------------------------------------------------------- paleta (Aula 2)
+\definecolor{BaseBg}{HTML}{0B1020}
+\definecolor{TopBar}{HTML}{111827}
+\definecolor{PanelBg}{HTML}{172033}
+\definecolor{PanelEdge}{HTML}{233047}
+\definecolor{GridLine}{HTML}{26344F}
+\definecolor{TextPrimary}{HTML}{F8FAFC}
+\definecolor{TextMuted}{HTML}{AAB6C8}
+\definecolor{AccentCyan}{HTML}{16D5D2}
+\definecolor{SignalGreen}{HTML}{7DDC8A}
+\definecolor{SignalAmber}{HTML}{F7B955}
+% da aula do sensor
+\definecolor{SignalRed}{HTML}{F47C7C}
+\definecolor{CodeBg}{HTML}{1A2335}
+% nova: caixas do Wireshark
+\definecolor{ShellBlue}{HTML}{6CA8FF}
+
+\setbeamercolor{background canvas}{bg=BaseBg}
+\setbeamercolor{normal text}{fg=TextPrimary,bg=BaseBg}
+\setbeamercolor{frametitle}{fg=TextPrimary,bg=TopBar}
+\setbeamercolor{title}{fg=TextPrimary}
+\setbeamercolor{subtitle}{fg=TextMuted}
+\setbeamercolor{author}{fg=TextMuted}
+\setbeamercolor{institute}{fg=TextMuted}
+\setbeamercolor{date}{fg=SignalAmber}
+\setbeamercolor{alerted text}{fg=AccentCyan}
+\setbeamercolor{block title}{fg=TextPrimary,bg=PanelEdge}
+\setbeamercolor{block body}{fg=TextPrimary,bg=PanelBg}
+\setbeamercolor{footline}{fg=TextMuted,bg=BaseBg}
+
+\setbeamerfont{title}{size=\LARGE,series=\bfseries}
+\setbeamerfont{subtitle}{size=\large}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamerfont{block title}{series=\bfseries}
+\setbeamerfont{footline}{size=\scriptsize}
+
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{blocks}[rounded][shadow=false]
+\setbeamertemplate{itemize item}{\tikz\fill[AccentCyan] (0,0) circle (1.9pt);}
+\setbeamertemplate{itemize subitem}{\tikz\fill[SignalGreen] (0,0) rectangle (3pt,3pt);}
+
+\setbeamertemplate{background}{
+    \begin{tikzpicture}
+        \useasboundingbox (0,0) rectangle (\paperwidth,\paperheight);
+        \fill[BaseBg] (0,0) rectangle (\paperwidth,\paperheight);
+        \foreach \x in {0,0.55,...,16.6} {
+            \draw[GridLine, opacity=0.18, line width=0.2pt] (\x,0) -- (\x,\paperheight);
+        }
+        \foreach \y in {0,0.55,...,9.4} {
+            \draw[GridLine, opacity=0.18, line width=0.2pt] (0,\y) -- (\paperwidth,\y);
+        }
+        \fill[PanelBg, opacity=0.34] (12.45,0) -- (\paperwidth,0) -- (\paperwidth,\paperheight) -- (14.35,\paperheight) -- cycle;
+        \draw[AccentCyan, opacity=0.18, line width=0.8pt] (12.55,0) -- (14.45,\paperheight);
+        \draw[SignalGreen, opacity=0.16, line width=0.8pt] (13.25,0) -- (15.15,\paperheight);
+        \fill[AccentCyan, opacity=0.22] (0,0) rectangle (\paperwidth,0.055);
+    \end{tikzpicture}
+}
+
+\setbeamertemplate{frametitle}{
+    \nointerlineskip
+    \begin{beamercolorbox}[wd=\paperwidth,ht=0.95cm,dp=0.28cm,leftskip=0.82cm,rightskip=0.75cm]{frametitle}
+        \usebeamerfont{frametitle}\insertframetitle
+    \end{beamercolorbox}
+    \begin{tikzpicture}[remember picture,overlay]
+        \fill[AccentCyan] (current page.north west) rectangle ([xshift=0.16cm,yshift=-1.23cm]current page.north west);
+        \fill[SignalGreen] ([xshift=0.16cm]current page.north west) rectangle ([xshift=0.23cm,yshift=-1.23cm]current page.north west);
+        \draw[AccentCyan, opacity=0.5, line width=0.4pt] ([yshift=-1.23cm]current page.north west) -- ([yshift=-1.23cm]current page.north east);
+    \end{tikzpicture}
+}
+
+\setbeamertemplate{footline}{
+    \ifnum\value{framenumber}=1
+    \else
+        \begin{beamercolorbox}[wd=\paperwidth,ht=0.32cm,dp=0.16cm,leftskip=0.85cm,rightskip=0.85cm]{footline}
+            \insertshorttitle\hfill\insertframenumber/\inserttotalframenumber
+        \end{beamercolorbox}
+    \fi
+}
+
+\setbeamertemplate{title page}{
+    \begin{tikzpicture}[remember picture,overlay]
+        \fill[AccentCyan] (current page.north west) rectangle ([xshift=0.18cm]current page.south west);
+        \fill[SignalGreen] ([xshift=0.18cm]current page.north west) rectangle ([xshift=0.25cm]current page.south west);
+        \fill[SignalAmber] ([xshift=0.25cm]current page.north west) rectangle ([xshift=0.30cm]current page.south west);
+        \draw[AccentCyan, opacity=0.32, line width=1.1pt] ([xshift=0.85cm,yshift=-1.02cm]current page.north west) -- ([xshift=4.8cm,yshift=-1.02cm]current page.north west);
+        \draw[SignalGreen, opacity=0.30, line width=1.1pt] ([xshift=0.85cm,yshift=-1.22cm]current page.north west) -- ([xshift=3.4cm,yshift=-1.22cm]current page.north west);
+        \draw[SignalAmber, opacity=0.28, line width=1.1pt] ([xshift=0.85cm,yshift=-1.42cm]current page.north west) -- ([xshift=2.3cm,yshift=-1.42cm]current page.north west);
+        \node[anchor=south east, text=PanelEdge, draw=PanelEdge, opacity=0.6, line width=0.5pt,
+              inner xsep=8pt, inner ysep=4pt, font=\fontsize{30}{30}\selectfont\bfseries]
+            at ([xshift=-0.65cm,yshift=1.0cm]current page.south east) {DIAGNÓSTICO};
+    \end{tikzpicture}
+    \vspace*{1.35cm}
+    \begin{minipage}{0.80\paperwidth}
+        {\usebeamerfont{title}\usebeamercolor[fg]{title}\inserttitle\par}
+        \vspace{0.28cm}
+        {\usebeamerfont{subtitle}\usebeamercolor[fg]{subtitle}\insertsubtitle\par}
+        \vspace{0.72cm}
+        {\usebeamerfont{author}\usebeamercolor[fg]{author}\insertauthor\par}
+        \vspace{0.10cm}
+        {\usebeamerfont{institute}\usebeamercolor[fg]{institute}\insertinstitute\par}
+        \vspace{0.35cm}
+        {\usebeamerfont{date}\usebeamercolor[fg]{date}\insertdate\par}
+    \end{minipage}
+}
+
+% ---------------------------------------------------------------- caixas e marcas
+\newcommand{\slidechip}[2]{%
+    \tikz[baseline=(chip.base)]\node[fill=#1, text=BaseBg, rounded corners=1.5pt,
+        inner xsep=5pt, inner ysep=2pt, font=\scriptsize\bfseries] (chip) {#2};%
+}
+\newcommand{\digite}[2]{\slidechip{SignalAmber}{DIGITE}\ \ em \texttt{\textcolor{AccentCyan}{#1}} \textcolor{TextMuted}{(#2)}\par\vspace{3pt}}
+\newcommand{\rode}{\slidechip{AccentCyan}{RODE}\par\vspace{3pt}}
+\newcommand{\emc}{\slidechip{SignalGreen}{EM C, NO ESP32}\par\vspace{3pt}}
+\newcommand{\wireshark}[1]{\slidechip{ShellBlue}{WIRESHARK}\ \ #1\par\vspace{3pt}}
+\newcommand{\comando}[2][\small]{\colorbox{CodeBg}{\ttfamily#1\color{SignalGreen}#2}}
+\newcommand{\filtro}[1]{\colorbox{CodeBg}{\ttfamily\footnotesize\color{ShellBlue}#1}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\tabela}{\footnotesize\renewcommand{\arraystretch}{1.18}}
+\newcommand{\campo}[1]{\texttt{\textcolor{ShellBlue}{#1}}}
+\newcommand{\sep}{\,\textcolor{AccentCyan}{›}\,}
+\newcommand{\num}[1]{\tikz[baseline=(n.base)]\node[fill=AccentCyan, text=BaseBg, rounded corners=1.5pt, inner xsep=4pt, inner ysep=1.5pt, font=\small\bfseries] (n) {#1};}
+\newcommand{\alta}{\textcolor{SignalAmber}{ALTA}}
+\newcommand{\critica}{\textcolor{SignalRed}{CRÍTICA}}
+\newcommand{\media}{\textcolor{TextMuted}{MÉDIA}}
+\newcommand{\baixa}{\textcolor{SignalGreen}{BAIXA}}
+\newcommand{\vazio}{\textcolor{TextMuted}{\dotfill}}
+
+\arrayrulecolor{AccentCyan}
+\renewcommand{\arraystretch}{1.25}
+\newcommand{\cab}[1]{\textcolor{TextPrimary}{\textbf{#1}}}
+
+% ---------------------------------------------------------------- código
+\lstdefinestyle{base}{
+    basicstyle=\ttfamily\footnotesize\color{TextPrimary},
+    columns=fullflexible, keepspaces=true, showstringspaces=false, upquote=true,
+    extendedchars=true, backgroundcolor=\color{CodeBg},
+    frame=single, rulecolor=\color{CodeBg}, framerule=0pt, framesep=5pt,
+    xleftmargin=5pt, xrightmargin=5pt, aboveskip=2pt, belowskip=4pt,
+    keywordstyle=\bfseries\color{AccentCyan}, stringstyle=\color{SignalAmber},
+    commentstyle=\itshape\color{TextMuted}}
+\lstdefinestyle{py}{style=base, language=Python}
+\lstdefinestyle{c}{style=base, language=C, basicstyle=\ttfamily\fontsize{7}{8.2}\selectfont\color{TextPrimary},
+    morekeywords={uint8_t, uint32_t, size_t, flow_t, stats_window_t, NULL}}
+\lstdefinestyle{saida}{basicstyle=\ttfamily\scriptsize\color{SignalGreen},
+    columns=fullflexible, keepspaces=true, extendedchars=true, aboveskip=2pt, belowskip=2pt}
+
+% ---------------------------------------------------------------- dados
+\title[Diagnóstico de rede industrial]{Diagnóstico de uma\\Rede Industrial}
+\subtitle{Linha de base, falhas de comunicação e tráfego fora da política, com o Wireshark e o sensor}
+\author{Gabriel de Oliveira e Silva}
+\institute{Monitoria de Introdução às Redes de Comunicação, UFPE}
+\date{2026.2}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+% ============================================================== abertura (0:00 a 0:10)
+
+\begin{frame}{De onde viemos}
+  \begin{columns}[c, totalwidth=\textwidth]
+    \begin{column}{0.47\textwidth}
+      \begin{itemize}
+        \item \textbf{Aula 1:} Modbus TCP e Wireshark
+        \item \textbf{Aula 2:} o CLP como servidor Modbus
+        \item \textbf{PUT/GET:} dois CLPs conversando por S7
+        \item \textbf{Switch:} espelhamento de porta, VLAN
+        \item \textbf{Sensor:} Modbus e S7 lidos à mão, 4 regras
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{block}{Hoje}
+        Vocês já leem a rede com o Wireshark e com o sensor. Hoje os dois servem para dizer se a rede
+        está \alert{saudável} e, quando não está, \alert{o que deu errado}.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{A missão}
+  Vocês chegaram a uma planta \alert{em operação}. Ninguém explica o que é normal: só observando o
+  tráfego, digam o que está fora do normal.
+
+  \vspace{0.35cm}
+  \centering
+  \begin{tikzpicture}[caixa/.style={fill=PanelEdge, rounded corners=2pt, minimum width=2.75cm,
+                      minimum height=1.05cm, align=center, font=\footnotesize}]
+    \node[caixa] (a) at (0,0) {\textbf{CLP A}\\\texttt{192.168.0.11}};
+    \node[caixa] (b) at (3.3,0) {\textbf{CLP B}\\\texttt{192.168.0.12}};
+    \node[caixa] (e) at (6.6,0) {\textbf{Engenharia}\\\texttt{192.168.0.29}};
+    \node[fill=PanelBg, draw=AccentCyan, rounded corners=2pt, minimum width=9.4cm, minimum height=0.6cm,
+          font=\footnotesize] (sw) at (3.3,-1.55) {switch};
+    \node[caixa, fill=SignalAmber, text=BaseBg] (cap) at (11.6,-1.55) {\textbf{captura}\\Wireshark e sensor};
+    \foreach \n in {a,b,e} { \draw[TextMuted, line width=0.8pt] (\n.south) -- (\n.south |- sw.north); }
+    \draw[-{Stealth}, SignalAmber, dashed, line width=0.9pt] (sw.east) -- (cap.west);
+    \node[font=\scriptsize, text=SignalAmber, align=center] at ($(sw.east)!0.5!(cap.west) + (0,0.45)$) {porta\\espelhada};
+  \end{tikzpicture}
+
+  \vspace{0.35cm}
+  \raggedright
+  \small Dois S7-1200 (CPU 1212C, firmware 4.4) já programados e conversando. O inventário é o mesmo do
+  \texttt{regras.py}: \texttt{.11} e \texttt{.12} são CLPs, \texttt{.29} é a estação de engenharia.
+\end{frame}
+
+\begin{frame}{Rede saudável: um retrato que se repete}
+  \num{1}\ \ {\large Quem fala com quem?}\par\vspace{5pt}
+  \num{2}\ \ {\large Em que ritmo?}\par\vspace{5pt}
+  \num{3}\ \ {\large As respostas voltam, rápidas e sem erro?}\par
+  \vspace{0.4cm}
+  Rede industrial é previsível: as mesmas máquinas, as mesmas perguntas, no mesmo ritmo.
+  Esse retrato é a \alert{linha de base}.
+
+  \vspace{0.2cm}
+  Diagnosticar é \alert{comparar com o retrato}: o que apareceu, o que sumiu, o que mudou de ritmo,
+  o que voltou com erro.
+\end{frame}
+
+\begin{frame}{O que pode destoar da linha de base}
+  \begin{columns}[T, totalwidth=\textwidth]
+    \begin{column}{0.31\textwidth}
+      \begin{block}{Falha de comunicação}
+        \small Algo deixou de funcionar: o pacote não chega, a resposta não vem ou vem com erro.
+
+        \vspace{4pt}
+        \textcolor{TextMuted}{Em que camada? Enlace (ARP), transporte (TCP), aplicação (Modbus, S7).}
+      \end{block}
+    \end{column}
+    \begin{column}{0.31\textwidth}
+      \begin{block}{Fora da política}
+        \small Algo funcionou e não devia: o que as regras do sensor descrevem.
+
+        \vspace{4pt}
+        \textcolor{TextMuted}{Qual regra? R01 a R04, as da aula do sensor.}
+      \end{block}
+    \end{column}
+    \begin{column}{0.31\textwidth}
+      \begin{block}{Diferente, mas permitido}
+        \small Destoa da linha de base e a política deixa.
+
+        \vspace{4pt}
+        \textcolor{TextMuted}{Quem precisa confirmar? Diga por que não é problema.}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{A ficha: sintoma, evidência, classificação}
+  \small
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+    \toprule
+    \cab{Sintoma} & \cab{Evidência} & \cab{Classificação} & \cab{O sensor viu?} \\
+    \midrule
+    o que mudou em relação à linha de base, em uma frase &
+    filtro, número do quadro, campo e valor: outra pessoa tem que conseguir conferir &
+    falha (em que camada?), fora da política (qual regra?) ou diferente mas permitido &
+    preveja a lápis; depois rode o sensor e confira \\
+    \bottomrule
+  \end{tabularx}
+
+  \vspace{0.45cm}
+  \normalsize
+  Evidência é o que está \alert{na captura}. O que vocês acham que aconteceu fora dela vai na
+  classificação, com um ``provavelmente''.
+\end{frame}
+
+\begin{frame}{Preparação}
+  \begin{columns}[T, totalwidth=\textwidth]
+    \begin{column}{0.5\textwidth}
+      Na pasta da aula:
+      \begin{itemize}\small
+        \item \texttt{capturas/}: a linha de base e os casos 1 a 10
+        \item os 4 arquivos do sensor da aula anterior, prontos
+        \item \texttt{ficha\_investigacao.pdf}
+      \end{itemize}
+      \vspace{4pt}
+      \footnotesize\textcolor{TextMuted}{Quem tem o próprio sensor pode usar o seu: copie a pasta \texttt{capturas} para junto dele.}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      No terminal, na pasta da aula:
+
+      \vspace{4pt}
+      \comando{python -m venv .venv}\\[3pt]
+      \comando{.venv\textbackslash Scripts\textbackslash activate}\\[3pt]
+      \comando{pip install scapy}
+
+      \vspace{6pt}
+      \small Com arquivo \texttt{.pcap} não precisa de administrador. O Wireshark abre as mesmas capturas.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ============================================================== linha de base no Wireshark (0:10 a 0:45)
+
+\begin{frame}[fragile]{Linha de base: abrir a captura}
+  \wireshark{File\sep Open\sep \texttt{capturas\textbackslash linha\_de\_base.pcap}}
+\begin{lstlisting}[style=saida]
+No. Time   Source       Destination  Protocol   Info
+1   0.000  192.168.0.29 192.168.0.11 Modbus/TCP Query: Trans: 4432; Unit: 1, Func: 3
+2   0.005  192.168.0.11 192.168.0.29 Modbus/TCP Response: Trans: 4432; Unit: 1, Func: 3
+3   0.197  192.168.0.29 192.168.0.11 TCP        50101 -> 502 [ACK] Len=0
+4   0.501  192.168.0.11 192.168.0.12 S7COMM     ROSCTR:[Job     ] Function:[Read Var]
+5   0.504  192.168.0.12 192.168.0.11 S7COMM     ROSCTR:[Ack_Data] Function:[Read Var]
+6   0.621  192.168.0.11 192.168.0.12 TCP        2001 -> 102 [ACK] Len=0
+\end{lstlisting}
+  \vspace{0.15cm}
+  90 segundos de uma planta saudável. Antes de qualquer filtro: \alert{o que se repete?}
+
+  \vspace{0.15cm}
+  \footnotesize\textcolor{TextMuted}{Menus em inglês. Em português: Arquivo, Exibir, Analisar, Estatísticas.}
+\end{frame}
+
+\begin{frame}{Linha de base: filtros de exibição}
+  \wireshark{barra de filtro, em cima da lista de pacotes}
+  {\tabela
+  \begin{tabularx}{\textwidth}{@{}L{5.3cm} X@{}}
+    \toprule
+    \cab{Filtro} & \cab{Mostra} \\
+    \midrule
+    \filtro{modbus} & só Modbus: perguntas e respostas \\
+    \filtro{s7comm} & só S7comm (dentro de TPKT e COTP) \\
+    \filtro{ip.addr == 192.168.0.12} & tudo que envolve o CLP B, nos dois sentidos \\
+    \filtro{tcp.port == 102} & tudo da porta do S7, inclusive ACK e abertura de conexão \\
+    \filtro{!(modbus || s7comm)} & o que sobra: ACK, ARP, conexão\ldots \\
+    \bottomrule
+  \end{tabularx}}
+
+  \vspace{0.2cm}
+  \small O filtro escolhe o que você vê \alert{e o que deixa de ver}. Antes de concluir, olhe também o que sobrou.
+\end{frame}
+
+\begin{frame}{Linha de base: a pergunta Modbus, campo a campo}
+  \begin{center}
+    {\Large\ttfamily\color{SignalAmber} 11~50\hspace{0.8em}00~00\hspace{0.8em}00~06\hspace{0.8em}01\hspace{0.8em}03\hspace{0.8em}00~00\hspace{0.8em}00~0a}
+  \end{center}
+  \vspace{-0.15cm}
+  {\tabela
+  \begin{tabularx}{\textwidth}{@{}L{1.3cm} L{2.4cm} L{4.2cm} X@{}}
+    \toprule
+    \cab{\ttfamily Bytes} & \cab{Campo} & \cab{Campo no Wireshark} & \cab{Valor} \\
+    \midrule
+    \texttt{11 50} & Transaction ID & \campo{mbtcp.trans\_id} & 4432, cresce 1 por pergunta \\
+    \texttt{00 00} & Protocol ID & \campo{mbtcp.prot\_id} & sempre 0 \\
+    \texttt{00 06} & Length & \campo{mbtcp.len} & faltam 6 bytes \\
+    \texttt{01} & Unit ID & \campo{mbtcp.unit\_id} & 1 \\
+    \texttt{03} & Função & \campo{modbus.func\_code} & 3 = ler holding registers \\
+    \texttt{00 00} & Endereço & \campo{modbus.reference\_num} & 0 \\
+    \texttt{00 0a} & Quantidade & \campo{modbus.word\_cnt} & 10 registradores \\
+    \bottomrule
+  \end{tabularx}}
+
+  \vspace{0.1cm}
+  \small Clique num campo: o nome do filtro aparece na barra de status, embaixo.
+\end{frame}
+
+\begin{frame}{Linha de base: a resposta S7, campo a campo}
+  \begin{center}
+    {\footnotesize\ttfamily\color{SignalAmber} 32 03 00 00 5e 37 00 02 00 18 00 00\enspace\textcolor{TextMuted}{|}\enspace 04 01\enspace\textcolor{TextMuted}{|}\enspace ff 04 00 a0 00 52 \ldots}
+  \end{center}
+  \vspace{-0.15cm}
+  {\tabela
+  \begin{tabularx}{\textwidth}{@{}L{1.5cm} L{2.6cm} L{4.6cm} X@{}}
+    \toprule
+    \cab{\ttfamily Bytes} & \cab{Campo} & \cab{Campo no Wireshark} & \cab{Valor} \\
+    \midrule
+    \texttt{03} & ROSCTR & \campo{s7comm.header.rosctr} & 3 = Ack\_Data, a resposta \\
+    \texttt{5e 37} & PDU reference & \campo{s7comm.header.pduref} & casa pergunta e resposta \\
+    \texttt{00 00} & erro (classe, código) & \campo{s7comm.header.errcls} \campo{s7comm.header.errcod} & 0 e 0: deu certo \\
+    \texttt{04 01} & função, itens & \campo{s7comm.param.func} & 4 = Read Var, 1 item \\
+    \texttt{ff} & retorno do item & \campo{s7comm.data.returncode} & \texttt{0xff} = sucesso; depois, 20 bytes de dados \\
+    \bottomrule
+  \end{tabularx}}
+
+  \vspace{0.15cm}
+  \small Erro tem dois lugares no S7: \alert{no cabeçalho} (o pedido inteiro) e \alert{no item}.
+\end{frame}
+
+\begin{frame}{Linha de base: colunas que contam a história}
+  \wireshark{botão direito no campo\sep Apply as Column}
+  {\tabela
+  \begin{tabularx}{\textwidth}{@{}L{8.3cm} X@{}}
+    \toprule
+    \cab{Coluna} & \cab{Para quê} \\
+    \midrule
+    \campo{mbtcp.trans\_id}\quad \campo{s7comm.header.pduref} & casar pergunta e resposta; ver a sequência \\
+    \campo{mbtcp.unit\_id}\quad \campo{modbus.func\_code} & a quem se pergunta, e o quê \\
+    \campo{modbus.reference\_num}\quad \campo{modbus.word\_cnt} & endereço e quantidade \\
+    \campo{modbus.response\_time} & tempo desde a pergunta (o Wireshark casa pela transação) \\
+    \campo{s7comm.param.func}\quad \campo{s7comm.param.item.db} & função e DB do S7 \\
+    \campo{s7comm.data.returncode} & o resultado de cada item \\
+    \bottomrule
+  \end{tabularx}}
+
+  \vspace{0.25cm}
+  \small View\sep Time Display Format\sep \textbf{Seconds Since Previous Displayed Packet}: com um filtro aplicado, a coluna Time vira o \alert{ritmo}.
+\end{frame}
+
+\begin{frame}{Linha de base: Follow TCP Stream}
+  \wireshark{clique num pacote\sep Analyze\sep Follow\sep TCP Stream}
+  \begin{itemize}
+    \item Mostra a conversa inteira de uma conexão: o que o cliente mandou de uma cor, o que o servidor respondeu de outra
+    \item Show as: \textbf{Hex Dump}: Modbus e S7 são binários
+    \item Cada conexão TCP tem um número: \filtro{tcp.stream == 0}. Quantas a linha de base tem?
+    \item Uma conexão que \alert{abre no meio da captura} (SYN) é sempre notícia: alguém conectou ou reconectou
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Linha de base: quem fala com quem}
+  \wireshark{Statistics\sep Conversations (TCP)\quad e\quad Statistics\sep Endpoints (IPv4)}
+  {\tabela
+  \begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}l l l l r r r@{}}
+    \toprule
+    \cab{Endereço A} & \cab{Porta A} & \cab{Endereço B} & \cab{Porta B} & \cab{Quadros} & \cab{Bytes} & \cab{Duração} \\
+    \midrule
+    192.168.0.29 & 50101 & 192.168.0.11 & 502 & 270 & 18 kB & 89 s \\
+    192.168.0.11 & 2001 & 192.168.0.12 & 102 & 270 & 21 kB & 89 s \\
+    \bottomrule
+  \end{tabular*}}
+
+  \vspace{0.25cm}
+  {\small Endpoints:\quad \texttt{192.168.0.11} 540 quadros\quad \texttt{192.168.0.29} 270\quad \texttt{192.168.0.12} 270}
+
+  \vspace{0.35cm}
+  Primeira pergunta de todo caso: \alert{apareceu ou sumiu alguém?} Uma conversa a mais, a menos, ou com outro tamanho.
+\end{frame}
+
+\begin{frame}{Linha de base: o ritmo}
+  \wireshark{Statistics\sep I/O Graphs, intervalo de 1 s}
+  \centering
+  \begin{tikzpicture}[x=0.135cm, y=0.24cm]
+    \draw[TextMuted, line width=0.4pt] (0,0) -- (91,0);
+    \draw[TextMuted, line width=0.4pt] (0,0) -- (0,9);
+    \foreach \y in {2,4,6,8} {
+      \draw[GridLine, line width=0.3pt] (0,\y) -- (91,\y);
+      \node[left, font=\tiny, text=TextMuted] at (0,\y) {\y};
+    }
+    \foreach \v [count=\i from 0] in {6,7,5,6,6,6,7,5,7,6,6,6,6,6,6,6,6,6,6,6,8,6,6,6,6,6,5,6,7,6,6,5,7,6,6,6,6,6,6,6,5,6,6,7,6,6,6,6,6,6,6,5,7,5,7,5,7,5,7,5,7,5,7,5,6,7,6,6,5,6,6,7,6,6,5,7,6,6,5,7,6,6,6,5,7,6,6,6,6,5} {
+      \fill[AccentCyan, opacity=0.85] (\i+0.15,0) rectangle (\i+0.85,\v);
+    }
+    \foreach \x in {0,30,60,90} { \node[below, font=\tiny, text=TextMuted] at (\x,0) {\x\,s}; }
+    \node[rotate=90, font=\tiny, text=TextMuted] at (-5,4.5) {quadros por segundo};
+  \end{tikzpicture}
+
+  \vspace{0.2cm}
+  \raggedright
+  \small Uma pergunta Modbus e uma S7 por segundo, cada uma com resposta e ACK: \alert{6 quadros por segundo}, o tempo todo.
+  Acrescente gráficos com os filtros \filtro{modbus} e \filtro{s7comm}: cada um é uma linha reta.
+\end{frame}
+
+\begin{frame}{Linha de base: tempo de resposta}
+  Quanto tempo a resposta leva para voltar?
+
+  \vspace{0.15cm}
+  {\tabela
+  \begin{tabularx}{\textwidth}{@{}L{1.8cm} X L{2.6cm}@{}}
+    \toprule
+    \cab{Protocolo} & \cab{Como medir} & \cab{Na linha de base} \\
+    \midrule
+    Modbus & coluna \campo{modbus.response\_time} nas respostas & 3 a 7 ms \\
+    S7 & filtro \filtro{s7comm} e tempo desde o anterior exibido: do Job ao Ack\_Data & 2 a 5 ms \\
+    TCP & \campo{tcp.analysis.ack\_rtt}: quanto o outro lado levou para confirmar o segmento & \\
+    \bottomrule
+  \end{tabularx}}
+
+  \vspace{0.2cm}
+  \small O cliente não espera para sempre. O \texttt{MB\_CLIENT} do S7-1200 desiste depois de
+  \alert{2 s} (\texttt{RCV\_TIMEOUT}, o padrão do manual) e conta erro.
+\end{frame}
+
+\begin{frame}{Linha de base: Expert Info}
+  \wireshark{Analyze\sep Expert Information}
+  {\tabela
+  \begin{tabularx}{\textwidth}{@{}L{1.8cm} X@{}}
+    \toprule
+    \cab{Nível} & \cab{Quer dizer} \\
+    \midrule
+    \textcolor{ShellBlue}{Chat} & conversa normal do protocolo: abrir conexão (SYN), fechar (FIN) \\
+    \textcolor{AccentCyan}{Note} & vale olhar: retransmissão suspeita, conexão fechando \\
+    \textcolor{SignalAmber}{Warning} & provável problema: conexão recusada (RST), segmento que faltou na captura \\
+    \textcolor{SignalRed}{Error} & quadro malformado: o Wireshark não conseguiu entender \\
+    \bottomrule
+  \end{tabularx}}
+
+  \vspace{0.3cm}
+  Na linha de base o Expert Info está \alert{vazio}: nem Chat, porque as conexões já estavam abertas quando a captura começou.
+\end{frame}
+
+\begin{frame}{Linha de base: o TCP e o ARP também avisam}
+  \wireshark{filtros que não são de Modbus nem de S7}
+  {\tabela
+  \begin{tabularx}{\textwidth}{@{}L{6.2cm} X@{}}
+    \toprule
+    \cab{Filtro} & \cab{Quer dizer} \\
+    \midrule
+    \filtro{tcp.analysis.flags} & qualquer coisa que o TCP do Wireshark achou estranha \\
+    \filtro{tcp.analysis.retransmission} & o mesmo dado mandado de novo: o outro lado não confirmou a tempo \\
+    \filtro{tcp.flags.syn == 1} & abertura de conexão: o pedido (SYN) e o aceite (SYN, ACK) \\
+    \filtro{tcp.flags.reset == 1} & conexão recusada ou derrubada \\
+    \filtro{arp} & quem procura quem na rede local, e se alguém responde \\
+    \bottomrule
+  \end{tabularx}}
+\end{frame}
+
+\begin{frame}{Linha de base: o retrato}
+  Preencham juntos a \alert{página 1 da ficha}.
+
+  \vspace{0.1cm}
+  {\tabela
+  \begin{tabularx}{\textwidth}{@{}L{6.2cm} X@{}}
+    \toprule
+    \cab{Item} & \cab{Na linha de base} \\
+    \midrule
+    Conversas TCP (quem, com quem, porta) & \vazio \\
+    Ritmo de cada uma & \vazio \\
+    Tempo de resposta & \vazio \\
+    Modbus: função, endereço, quantidade, Unit ID & \vazio \\
+    S7: função, área, DB, bytes & \vazio \\
+    Valores lidos (faixa) & \vazio \\
+    Expert Info e outros protocolos & \vazio \\
+    \bottomrule
+  \end{tabularx}}
+\end{frame}
+
+% ============================================================== casos 1 a 4 (0:45 a 1:30)
+
+\begin{frame}{Casos: como investigar}
+  \begin{itemize}
+    \item[\num{1}] \textbf{Statistics\sep Conversations e Endpoints:} compare com o retrato. Alguém novo? Alguém sumiu?
+    \item[\num{2}] \textbf{Expert Info:} o TCP reclamou de alguma coisa?
+    \item[\num{3}] \textbf{Filtro do protocolo e as colunas:} procure o primeiro quadro diferente da linha de base
+    \item[\num{4}] \textbf{A prova:} número do quadro, campo e valor. Sem filtro, olhe o que sobrou
+    \item[\num{5}] \textbf{Ficha:} sintoma, evidência, classificação
+  \end{itemize}
+
+  \vspace{0.2cm}
+  Cada caso é a mesma planta, com \alert{uma diferença} em relação à linha de base.
+\end{frame}
+
+\begin{frame}{Casos 1 a 4}
+  \centering
+  \begin{tabular}{l l}
+    \toprule
+    \cab{Arquivo} & \cab{Capturado em} \\
+    \midrule
+    \texttt{capturas\textbackslash caso\_01.pcap} & terça, 03/11, 14h22 \\
+    \texttt{capturas\textbackslash caso\_02.pcap} & terça, 03/11, 08h15 \\
+    \texttt{capturas\textbackslash caso\_03.pcap} & quarta, 04/11, 22h47 \\
+    \texttt{capturas\textbackslash caso\_04.pcap} & quinta, 05/11, 03h12 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.4cm}
+  \raggedright
+  Em dupla, uns 8 minutos por caso. Achem a primeira vez que a diferença aparece e preencham a ficha.
+
+  \vspace{0.2cm}
+  \small\textcolor{TextMuted}{A hora também está na captura: Statistics\sep Capture File Properties.}
+\end{frame}
+
+\begin{frame}{Casos 1 a 4: correção}
+  \begin{itemize}
+    \item Cada dupla apresenta um caso: sintoma, evidência (quadro e campo) e classificação
+    \item A turma confere no próprio Wireshark, pelo número do quadro
+    \item Discordou? Mostre o quadro que prova
+  \end{itemize}
+
+  \vspace{0.3cm}
+  \begin{block}{Para pensar}
+    O que vocês olharam primeiro? Teria sido mais rápido começar por outro lugar?
+  \end{block}
+\end{frame}
+
+\begin{frame}{Saída de 1h30: o que levar}
+  \begin{itemize}
+    \item \textbf{Linha de base:} quem fala com quem, em que ritmo, com que respostas
+    \item \textbf{Diagnóstico:} comparar com ela, começando por Conversations e Expert Info
+    \item \textbf{Filtro esconde:} antes de concluir, olhe o que sobrou
+    \item \textbf{Evidência:} quadro, campo e valor que outra pessoa consegue conferir
+  \end{itemize}
+
+  \vspace{0.3cm}
+  \small\textcolor{TextMuted}{Os casos 5 a 10 e o sensor estão na pasta da aula: dá para seguir com a ficha em casa.}
+\end{frame}
+
+% ============================================================== o sensor (1:30 a 2:00)
+
+\begin{frame}{Pausa}
+  \centering
+  \vspace{0.6cm}
+  {\Huge 5 minutos}
+
+  \vspace{0.8cm}
+  Quem continua: terminal aberto na pasta da aula, com o \texttt{.venv} ativo.
+\end{frame}
+
+\begin{frame}{Sensor: o que chega nele}
+  \centering
+  \begin{tikzpicture}[caixa/.style={fill=PanelEdge, rounded corners=2pt, minimum height=0.95cm, align=center, font=\footnotesize},
+                      seta/.style={-{Stealth}, AccentCyan, line width=0.9pt}]
+    \node[caixa, minimum width=3.3cm] (c) at (0,0) {\textbf{captura.py}\\Scapy, arquivo ou ao vivo};
+    \node[caixa, minimum width=2.5cm] (p) at (4.6,0) {\textbf{protocolos.py}\\Evento};
+    \node[caixa, minimum width=3.0cm] (r) at (8.6,0) {\textbf{regras.py}\\R01 a R04, janela};
+    \draw[seta] (c) -- (p);
+    \draw[seta] (p) -- (r);
+    \node[font=\scriptsize, text=SignalAmber, align=center] at (0,-0.95) {só segmento TCP com dados,\\portas 502 e 102};
+  \end{tikzpicture}
+
+  \vspace{0.3cm}
+  \raggedright
+  \begin{itemize}
+    \item \textbf{Chega:} perguntas e respostas Modbus e S7
+    \item \textbf{Não chega:} ARP, abertura e fechamento TCP, ACK sem dados
+    \item \textbf{Não sabe:} se um segmento é retransmissão; nada que não esteja no \texttt{Evento}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Sensor: a janela da linha de base}
+  \rode
+  \comando{python sensor.py --arquivo capturas\textbackslash linha\_de\_base.pcap}
+
+  \vspace{4pt}
+\begin{lstlisting}[style=saida]
+--- últimos 10 s:
+    192.168.0.29 192.168.0.11 modbus leitura 11
+    192.168.0.11 192.168.0.29 modbus leitura 10
+    192.168.0.11 192.168.0.12 s7 leitura 10
+    192.168.0.12 192.168.0.11 s7 leitura 10
+...
+{'capturados': 360}
+\end{lstlisting}
+
+  \vspace{0.15cm}
+  É o retrato da ficha em números: \alert{4 fluxos}, cerca de 10 por janela de 10 s. Nenhum alerta.
+\end{frame}
+
+\begin{frame}{Sensor: preveja antes de rodar}
+  \centering
+  \begin{tabular}{l c c c c}
+    \toprule
+    \cab{Caso} & \cab{R01 \alta} & \cab{R02 \critica} & \cab{R03 \alta} & \cab{R04 \media} \\
+    \midrule
+    \texttt{caso\_01} & \textcolor{TextMuted}{?} & \textcolor{TextMuted}{?} & \textcolor{TextMuted}{?} & \textcolor{TextMuted}{?} \\
+    \texttt{caso\_02} & \textcolor{TextMuted}{?} & \textcolor{TextMuted}{?} & \textcolor{TextMuted}{?} & \textcolor{TextMuted}{?} \\
+    \texttt{caso\_03} & \textcolor{TextMuted}{?} & \textcolor{TextMuted}{?} & \textcolor{TextMuted}{?} & \textcolor{TextMuted}{?} \\
+    \texttt{caso\_04} & \textcolor{TextMuted}{?} & \textcolor{TextMuted}{?} & \textcolor{TextMuted}{?} & \textcolor{TextMuted}{?} \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.4cm}
+  \raggedright
+  Pelo que vocês acharam no Wireshark e pelo \texttt{regras.py}: quais regras disparam, e quantas vezes?
+  Marquem a lápis na coluna ``o sensor viu?''. Só depois rodem.
+\end{frame}
+
+\begin{frame}{Sensor: rode nos casos}
+  \rode
+  \comando{python sensor.py --arquivo capturas\textbackslash caso\_01.pcap --quieto}
+
+  \vspace{4pt}
+  \small\textcolor{TextMuted}{Troque o número do caso. Com \texttt{--quieto} saem só os alertas e os totais; sem ele, aparece também a janela de 10 s.}
+
+  \vspace{0.35cm}
+  \normalsize
+  \begin{itemize}
+    \item Bateu com a previsão? Quando não bateu, quem errou: vocês ou o sensor?
+    \item Quantas vezes cada alerta apareceu? Faz sentido para quem recebe o alerta?
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Casos 5 e 6}
+  \centering
+  \begin{tabular}{l l}
+    \toprule
+    \cab{Arquivo} & \cab{Capturado em} \\
+    \midrule
+    \texttt{capturas\textbackslash caso\_05.pcap} & quinta, 05/11, 10h31 \\
+    \texttt{capturas\textbackslash caso\_06.pcap} & sexta, 06/11, 15h04 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.4cm}
+  \raggedright
+  Primeiro o Wireshark, como nos casos 1 a 4. Depois o sensor \alert{sem} \texttt{--quieto}: olhem também a janela de 10 s
+  e comparem com a da linha de base.
+\end{frame}
+
+\begin{frame}{Sensor: o que ficou de fora}
+  \begin{itemize}
+    \item Em que casos o sensor ficou calado?
+    \item Onde estava a evidência nesses casos: em que protocolo, em que camada?
+    \item Por que essa evidência não chega ao sensor?
+    \item E a janela de 10 s: ficou igual à da linha de base?
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Saída de 2h: o que levar}
+  \begin{itemize}
+    \item O sensor pega o que fere a política: escrita, controle, IP desconhecido, resposta de erro
+    \item Fica cego para a falha que está \alert{abaixo} do Modbus e do S7, ou que é \alert{ausência} de tráfego
+    \item O Wireshark diz onde e por quê; o sensor vigia 24 horas. Um não substitui o outro
+  \end{itemize}
+
+  \vspace{0.3cm}
+  \small\textcolor{TextMuted}{A regra nova e os casos 7 a 10 estão nos próximos slides e na pasta da aula.}
+\end{frame}
+
+% ============================================================== regra nova e casos difíceis (2:00 a 3:00)
+
+\begin{frame}{Regra nova: comparar a janela com a linha de base}
+  \small
+  \begin{tabularx}{\textwidth}{l X X}
+    \toprule
+    \cab{Regra} & \cab{Dispara quando} & \cab{Por quê} \\
+    \midrule
+    R05 \media & um fluxo da linha de base não aparece numa janela de 10 s & alguém parou de perguntar ou de responder \\
+    R06 \baixa & aparece na janela um fluxo que não está na linha de base & novidade: pode ser permitida, mas alguém precisa saber \\
+    \bottomrule
+  \end{tabularx}
+
+  \vspace{0.4cm}
+  \normalsize A \texttt{Janela} já conta os fluxos a cada 10 s, e a ficha já tem o retrato. Falta \alert{comparar os dois}.
+  A linha de base fica no \texttt{regras.py}, ao lado do inventário.
+\end{frame}
+
+\begin{frame}[fragile]{Regra nova: o retrato vira código}
+  \digite{regras.py}{depois da classe Janela}
+  \lstinputlisting[style=py]{trechos/reg5a_linha_de_base.py}
+
+  \vspace{0.2cm}
+  Um \texttt{set} de tuplas, com a mesma chave que a \texttt{Janela} usa para contar.
+\end{frame}
+
+\begin{frame}[fragile]{Regra nova: a comparação}
+  \digite{regras.py}{continue embaixo}
+  \lstinputlisting[style=py]{trechos/reg5b_comparar.py}
+
+  \small \texttt{LINHA\_DE\_BASE - vistos}: devia estar e não está.\quad \texttt{vistos - LINHA\_DE\_BASE}: está e não devia.
+\end{frame}
+
+\begin{frame}[fragile]{Regra nova: chamar quando a janela fecha}
+  \digite{sensor.py}{na linha que importa de regras}
+\begin{lstlisting}[style=py]
+from regras import Janela, avaliar, comparar
+\end{lstlisting}
+  \vspace{0.15cm}
+  \digite{sensor.py}{dentro de analisar, no fim, indentado}
+  \lstinputlisting[style=py]{trechos/sen3b_comparar.py}
+
+  \small O \texttt{resumo} só vem preenchido quando a janela de 10 s acabou.
+\end{frame}
+
+\begin{frame}[fragile]{Regra nova: o teste que não dispara}
+  \rode
+  \comando[\footnotesize]{python sensor.py --arquivo capturas\textbackslash linha\_de\_base.pcap --quieto}
+\begin{lstlisting}[style=saida]
+{'capturados': 360}
+3300 segmentos/s
+\end{lstlisting}
+
+  \vspace{0.3cm}
+  A regra não pode reclamar do normal: \alert{nenhum alerta} na linha de base.
+
+  \vspace{0.2cm}
+  \small\textcolor{TextMuted}{Cada regra tem um .pcap que não a dispara e um que dispara (ADR-007). Este é o primeiro.}
+\end{frame}
+
+\begin{frame}[fragile]{Regra nova: o teste que dispara}
+  Ponha \texttt{\#} na frente de uma linha da \texttt{LINHA\_DE\_BASE}:
+\begin{lstlisting}[style=py]
+#    ("192.168.0.12", "192.168.0.11", "s7", "leitura"),
+\end{lstlisting}
+  \rode
+  \comando[\footnotesize]{python sensor.py --arquivo capturas\textbackslash linha\_de\_base.pcap --quieto}
+\begin{lstlisting}[style=saida]
+  !!! R06 BAIXA: fluxo fora da linha de base
+      192.168.0.12 192.168.0.11 s7 leitura
+...
+{'capturados': 360, 'alertas': 8}
+\end{lstlisting}
+  \small Um alerta por janela fechada: 8 em 90 s. Depois, \alert{tire o \texttt{\#}}.
+\end{frame}
+
+\begin{frame}[fragile]{Em C: a linha de base também é compilada}
+  \slidechip{SignalGreen}{EM C, NO ESP32}\ \ {\small a janela fecha pelo \alert{relógio}: se todo o tráfego parar, o R05 sai do mesmo jeito}\par\vspace{3pt}
+  \lstinputlisting[style=c]{trechos/c_linha_de_base.c}
+\end{frame}
+
+\begin{frame}{Regra nova: rode de novo nos casos 1 a 6}
+  \rode
+  \comando{python sensor.py --arquivo capturas\textbackslash caso\_05.pcap --quieto}
+
+  \vspace{0.35cm}
+  \begin{itemize}
+    \item Atualizem a coluna ``o sensor viu?'' da ficha
+    \item Algum caso que era silêncio agora tem alerta? Algum que não tem ainda?
+    \item Apareceu alerta novo num caso já resolvido? É falso positivo, ou o sensor viu algo que vocês não anotaram?
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Casos 7 a 10}
+  \centering
+  \begin{tabular}{l l}
+    \toprule
+    \cab{Arquivo} & \cab{Capturado em} \\
+    \midrule
+    \texttt{capturas\textbackslash caso\_07.pcap} & segunda, 09/11, 07h58 \\
+    \texttt{capturas\textbackslash caso\_08.pcap} & segunda, 09/11, 16h40 \\
+    \texttt{capturas\textbackslash caso\_09.pcap} & terça, 10/11, 11h09 \\
+    \texttt{capturas\textbackslash caso\_10.pcap} & terça, 10/11, 13h36 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.35cm}
+  \raggedright
+  Os mais difíceis: a coluna Info pode parecer a da linha de base. Usem as colunas, o tempo de resposta e o tempo
+  desde o anterior. Para cada um: o que o Wireshark mostra e o que o sensor novo diz.
+\end{frame}
+
+\begin{frame}{Caso ao vivo}
+  O monitor vai mudar \alert{uma coisa} na bancada. Wireshark na porta espelhada e o sensor ao vivo no projetor:
+  digam o que mudou, com evidência.
+
+  \vspace{0.4cm}
+  \rode
+  \comando{python sensor.py --interface "Ethernet"}
+
+  \vspace{4pt}
+  \small\textcolor{TextMuted}{Ao vivo: terminal como administrador. O nome da placa aparece em \texttt{Get-NetAdapter}.}
+\end{frame}
+
+\begin{frame}{Perguntas para fechar}
+  \begin{itemize}
+    \item Um R04 sozinho não diz se é defeito ou ataque. O que mais vocês olharam para decidir?
+    \item Toda conexão nova é ataque? E toda escrita?
+    \item O sensor diz que um fluxo sumiu. O que diz \alert{onde} a comunicação quebrou?
+    \item Teve caso que destoava da linha de base e não era problema? Como vocês souberam?
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Os limites de um sensor passivo}
+  \begin{columns}[T, totalwidth=\textwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{itemize}
+        \item \textbf{Só vê o que o espelho copia:} numa planta, TAP passivo
+        \item \textbf{Só julga o que está no Evento:} campo fora dele passa sem ser visto
+        \item \textbf{Linha de base é por planta:} levantada com a operação
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{itemize}
+        \item \textbf{Mudança legítima vira R06:} cada novidade precisa de alguém que a confirme
+        \item \textbf{Cifrado e S7comm-plus:} só quem fala com quem
+        \item \textbf{Alerta precisa de dono:} quem recebe, e o que faz?
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Do diagnóstico ao meu TCC}
+  \begin{columns}[T, totalwidth=\textwidth]
+    \begin{column}{0.55\textwidth}
+      \begin{block}{Detecção de intrusão em plantas industriais}
+        \begin{itemize}
+          \item A R05 e a R06 são a linha de base escrita à mão
+          \item O modelo do TCC aprende o normal sozinho, a partir das mesmas janelas de 10 s, com os valores
+          \item Objetivo: separar falha de comunicação, instrumento descalibrado e ataque
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \begin{block}{Projeto de pesquisa}
+        Validação nas bases públicas HAI e SWaT, e na bancada do laboratório.
+
+        \vspace{4pt}
+        Quem quiser participar: fale comigo no fim da aula.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Resumo}
+  \begin{itemize}
+    \item Saúde da rede é a \alert{linha de base}: quem fala com quem, em que ritmo, com que respostas
+    \item Diagnosticar é comparar com ela e provar com quadro, campo e valor
+    \item Falha de comunicação, fora da política e diferente mas permitido são coisas diferentes
+    \item O Wireshark vê tudo o que passa; o sensor vigia o tempo todo, mas só o que entende
+    \item Com a linha de base, o sensor passa a perceber também a \alert{ausência}
+  \end{itemize}
+
+  \vspace{0.25cm}
+  \small Capturas, ficha, código e a ADR-011: pasta \texttt{Projeto\_Sniffer\_IDS/aula\_ids} do repositório.
+\end{frame}
+
+\end{document}
