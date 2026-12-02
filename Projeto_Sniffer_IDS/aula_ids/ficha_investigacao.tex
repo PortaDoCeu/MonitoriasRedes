@@ -1,0 +1,118 @@
+% !TEX program = xelatex
+% Ficha de investigação da aula de diagnóstico: uma por dupla, impressa.
+% Página 1: retrato da linha de base (preenchido junto com o monitor) e legenda.
+% Páginas 2 e 3: um quadro por caso. Nada aqui diz o que cada caso é.
+\documentclass[11pt]{article}
+\usepackage[shorthands=off,brazil]{babel}
+\usepackage[sfdefault,lf]{FiraSans}
+\setmonofont{FiraMono-Regular.otf}[BoldFont=FiraMono-Bold.otf, Scale=MatchLowercase]  % sem Ligatures=TeX: -- fica --
+\usepackage[a4paper,margin=1.5cm]{geometry}
+\usepackage[table]{xcolor}
+\usepackage{array,tabularx,booktabs}
+\usepackage{pgffor}
+
+% colortbl novo com array antigo (ver slides_diagnostico.tex)
+\makeatletter
+\providecommand\insert@pcolumn{\insert@column}
+\makeatother
+
+\definecolor{Navy}{HTML}{111827}
+\definecolor{Ciano}{HTML}{0B7F7D}
+\definecolor{Ambar}{HTML}{B7791F}
+\definecolor{Cinza}{HTML}{5B6677}
+\definecolor{RuleGray}{HTML}{C9D1DB}
+\definecolor{Fundo}{HTML}{F3F6F9}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\arrayrulecolor{RuleGray}
+\newcommand{\cab}[1]{\textcolor{white}{\bfseries #1}}
+\newcommand{\caixa}{{\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.6pt}\raisebox{-0.5pt}{\fbox{\rule{0pt}{7pt}\rule{7pt}{0pt}}}}}
+\newcommand{\linha}{\rule{\linewidth}{0.4pt}}
+\newcommand{\campo}[1]{{\color{Cinza}\small #1}}
+
+\newcommand{\caso}[1]{%
+  \begin{minipage}{\textwidth}
+  {\setlength{\fboxsep}{4pt}\colorbox{Navy}{\parbox{\dimexpr\textwidth-2\fboxsep\relax}{%
+    \cab{Caso #1}\quad\textcolor{white}{\ttfamily capturas\textbackslash caso\_#1.pcap}%
+    \hfill\textcolor{white}{\small a diferença começa no quadro} \textcolor{white}{\rule{1.4cm}{0.4pt}}}}}\par\nointerlineskip
+  \renewcommand{\arraystretch}{1.6}
+  \begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{2.6cm}|X|}
+    \hline
+    \bfseries Sintoma & \vspace{0.45cm} \\ \hline
+    \bfseries Evidência {\par\campo{filtro, quadro, campo e valor}} & \vspace{1.05cm} \\ \hline
+    \bfseries Classificação &
+      \caixa\ Falha de comunicação, na camada:\ \ \caixa\ enlace\ \ \caixa\ transporte\ \ \caixa\ aplicação\newline
+      \caixa\ Fora da política, regra(s): \rule{2.2cm}{0.4pt}\qquad \caixa\ Diferente, mas permitido \\ \hline
+    \bfseries O sensor viu? &
+      previsto: \rule{3.1cm}{0.4pt}\quad rodou: \rule{3.1cm}{0.4pt}\quad R05/R06: \rule{2.4cm}{0.4pt} \\ \hline
+  \end{tabularx}
+  \end{minipage}\par\vspace{0.45cm}}
+
+\begin{document}
+
+% ---------------------------------------------------------------- página 1
+{\color{Navy}\bfseries\LARGE Ficha de investigação}\hfill{\large Dupla: \rule{6cm}{0.4pt}}
+
+\vspace{0.05cm}
+{\color{Cinza}Diagnóstico de uma rede industrial \textperiodcentered{} Monitoria de Redes, UFPE, 2026.2}
+
+\vspace{0.35cm}
+Vocês chegaram a uma planta em operação. Para cada captura, comparem com a linha de base e anotem:
+\textbf{o que mudou} (sintoma), \textbf{a prova na captura} (evidência: filtro, número do quadro, campo e valor)
+e \textbf{o que isso é} (classificação). Na última linha de cada caso, previsão a lápis do que o sensor diz;
+depois rodem e confiram.
+
+\vspace{0.4cm}
+{\color{Ciano}\bfseries\large Retrato da linha de base}\hfill{\small\color{Cinza}\texttt{capturas\textbackslash linha\_de\_base.pcap}}
+
+\vspace{0.15cm}
+\renewcommand{\arraystretch}{1.6}
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{5.4cm}|X|}
+  \hline
+  \rowcolor{Navy}\cab{Item} & \cab{Na linha de base} \\ \hline
+  Conversas TCP {\par\campo{quem, com quem, em que porta}} & \\ \hline
+  Ritmo de cada conversa & \\ \hline
+  Tempo de resposta {\par\campo{Modbus e S7}} & \\ \hline
+  Modbus {\par\campo{função, endereço, quantidade, Unit ID}} & \\ \hline
+  S7 {\par\campo{função, área, DB, quantos bytes}} & \\ \hline
+  Valores lidos {\par\campo{faixa em que variam}} & \\ \hline
+  Expert Info & \\ \hline
+  O que sobra sem o filtro {\par\campo{outros protocolos}} & \\ \hline
+  Janela de 10 s do sensor {\par\campo{fluxos e quantos por janela}} & \\ \hline
+\end{tabularx}
+
+\vspace{0.45cm}
+\begin{minipage}[t]{0.48\textwidth}
+  {\color{Ciano}\bfseries Classificação}
+  \begin{itemize}\setlength{\itemsep}{1pt}\small
+    \item \textbf{Falha de comunicação:} algo deixou de funcionar. Em que camada aparece? Enlace (ARP), transporte (TCP), aplicação (Modbus, S7)
+    \item \textbf{Fora da política:} algo funcionou e não devia. Quais regras do sensor (R01 a R04)?
+    \item \textbf{Diferente, mas permitido:} destoa da linha de base e a política deixa. Por que não é problema?
+  \end{itemize}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}
+  {\color{Ciano}\bfseries Como investigar}
+  \begin{enumerate}\setlength{\itemsep}{1pt}\small\raggedright
+    \item Statistics, Conversations e Endpoints: alguém novo? Alguém sumiu?
+    \item Expert Info: o TCP reclamou de alguma coisa?
+    \item Filtro do protocolo e as colunas: o primeiro quadro diferente
+    \item A prova: quadro, campo e valor. Sem filtro, olhe o que sobrou
+    \item Sensor: \texttt{python sensor.py --arquivo capturas\textbackslash caso\_NN.pcap}
+  \end{enumerate}
+\end{minipage}
+
+\vspace{0.35cm}
+{\color{Ciano}\bfseries Para fechar}\par\vspace{0.05cm}
+\small Um R04 sozinho diz se é defeito ou ataque? O que mais vocês olharam para decidir?\par\vspace{0.5cm}
+\linha\par\vspace{0.25cm}
+O sensor avisa que um fluxo sumiu. O que diz \emph{onde} a comunicação quebrou?\par\vspace{0.5cm}
+\linha
+
+\newpage
+% ---------------------------------------------------------------- páginas 2 e 3
+\foreach \n in {01,02,03,04,05} {\caso{\n}}
+
+\newpage
+\foreach \n in {06,07,08,09,10} {\caso{\n}}
+
+\end{document}

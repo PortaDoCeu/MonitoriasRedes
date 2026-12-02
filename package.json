@@ -1,0 +1,32 @@
+{
+  "name": "monitoriasredes",
+  "version": "1.0.0",
+  "description": "",
+  "keywords": [],
+  "homepage": "https://github.com/PortaDoCeu/MonitoriasRedes#readme",
+  "bugs": {
+    "url": "https://github.com/PortaDoCeu/MonitoriasRedes/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PortaDoCeu/MonitoriasRedes.git"
+  },
+  "license": "ISC",
+  "author": "",
+  "type": "commonjs",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "tsx src/index.ts",
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "jsmodbus": "^4.0.10"
+  },
+  "devDependencies": {
+    "@types/node": "^25.5.0",
+    "tsx": "^4.21.0",
+    "typescript": "^6.0.2"
+  }
+}
